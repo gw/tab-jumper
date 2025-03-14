@@ -67,8 +67,8 @@ async function jumpBackward() {
   // Move back in history
   currentPosition--;
 
-  // Try to navigate to the tab
-  await navigateToTab(tabHistory[currentPosition]);
+  // Try to navigate to the tab, passing 'backward' as direction
+  await navigateToTab(tabHistory[currentPosition], 'backward');
 }
 
 // Jump forward in history
@@ -81,39 +81,58 @@ async function jumpForward() {
   // Move forward in history
   currentPosition++;
 
-  // Try to navigate to the tab
-  await navigateToTab(tabHistory[currentPosition]);
+  // Try to navigate to the tab, passing 'forward' as direction
+  await navigateToTab(tabHistory[currentPosition], 'forward');
 }
 
 // Navigate to a specific tab
-async function navigateToTab(tabInfo) {
-  try {
-    // Set flag to prevent adding this navigation to history
-    isNavigating = true;
+async function navigateToTab(tabInfo, direction) {
+  // Simplified check for direction - return early if invalid
+  if (!direction) {
+    console.error('Direction must be a non-empty string');
+    return;
+  }
 
-    // Check if the tab still exists
+  // Set flag to prevent adding this navigation to history
+  isNavigating = true;
+
+  try {
+    let tab;
     try {
-      const tab = await chrome.tabs.get(tabInfo.id);
-      // If tab exists, switch to it
+      tab = await chrome.tabs.get(tabInfo.id);
+    } catch (error) {
+      console.log('Tab no longer exists, removing from history:', tabInfo);
+
+      tabHistory.splice(currentPosition, 1);
+
+      if (direction === 'backward') {
+        currentPosition--;
+
+        if (currentPosition < 0) {
+          currentPosition = 0;
+        }
+      } else if (direction === 'forward') {
+        if (currentPosition >= tabHistory.length) {
+          currentPosition = tabHistory.length - 1;
+        }
+      }
+
+      if (tabHistory.length > 0) {
+        await navigateToTab(tabHistory[currentPosition], direction);
+      }
+      return;
+    }
+
+    // If we reach here, the tab exists - switch to it
+    try {
       await chrome.tabs.update(tabInfo.id, { active: true });
 
       // Also focus the window containing the tab
       const tabWindow = await chrome.windows.get(tab.windowId);
       await chrome.windows.update(tabWindow.id, { focused: true });
     } catch (error) {
-      // Tab doesn't exist anymore, remove it from history
-      console.log('Tab no longer exists, removing from history:', tabInfo);
-      tabHistory.splice(currentPosition, 1);
-
-      // Adjust current position if necessary
-      if (currentPosition >= tabHistory.length) {
-        currentPosition = tabHistory.length - 1;
-      }
-
-      // Try the next tab in the appropriate direction
-      if (tabHistory.length > 0) {
-        await navigateToTab(tabHistory[currentPosition]);
-      }
+      console.error('Error while switching to tab:', error);
+      return;
     }
   } finally {
     // Reset the flag
