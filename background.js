@@ -157,15 +157,3 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     addTabToHistory(tabs[0]);
   }
 });
-
-// Listen for tab removal to clean up history
-chrome.tabs.onRemoved.addListener((tabId) => {
-  // Remove all instances of this tab from history
-  const originalLength = tabHistory.length;
-  tabHistory = tabHistory.filter(tab => tab.id !== tabId);
-
-  // Adjust current position if necessary
-  if (tabHistory.length < originalLength && currentPosition >= tabHistory.length) {
-    currentPosition = tabHistory.length - 1;
-  }
-});
