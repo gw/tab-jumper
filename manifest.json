@@ -1,0 +1,31 @@
+{
+  "name": "Tab Navigator",
+  "version": "1.0",
+  "description": "Navigate through recently viewed tabs with Vim-like shortcuts",
+  "manifest_version": 3,
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "tabs"
+  ],
+  "commands": {
+    "jump-backward": {
+      "suggested_key": {
+        "default": "Ctrl+9"
+      },
+      "description": "Jump to the previous tab in history"
+    },
+    "jump-forward": {
+      "suggested_key": {
+        "default": "Ctrl+0"
+      },
+      "description": "Jump to the next tab in history"
+    }
+  },
+  "icons": {
+    "16": "images/icon16.png",
+    "48": "images/icon48.png",
+    "128": "images/icon128.png"
+  }
+}
