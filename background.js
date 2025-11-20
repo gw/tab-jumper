@@ -5,23 +5,65 @@ let tabHistory = [];
 // Current position in the history
 let currentPosition = -1;
 // Maximum number of tabs to remember
-const MAX_HISTORY_LENGTH = 50;
+const MAX_HISTORY_LENGTH = 100;
 // Flag to prevent adding tabs when programmatically switching
 let isNavigating = false;
+// Flag to track if state has been loaded
+let stateLoaded = false;
+
+// Save state to session storage (persists during Chrome session only)
+async function saveState() {
+  try {
+    await chrome.storage.session.set({
+      tabHistory: tabHistory,
+      currentPosition: currentPosition
+    });
+    console.log('State saved:', { historyLength: tabHistory.length, currentPosition });
+  } catch (error) {
+    console.error('Error saving state:', error);
+  }
+}
+
+// Load state from session storage
+async function loadState() {
+  try {
+    const result = await chrome.storage.session.get(['tabHistory', 'currentPosition']);
+    if (result.tabHistory && Array.isArray(result.tabHistory)) {
+      tabHistory = result.tabHistory;
+      currentPosition = result.currentPosition !== undefined ? result.currentPosition : -1;
+      console.log('State loaded:', { historyLength: tabHistory.length, currentPosition });
+    } else {
+      console.log('No saved state found, starting fresh');
+    }
+  } catch (error) {
+    console.error('Error loading state:', error);
+  } finally {
+    stateLoaded = true;
+  }
+}
+
+// Wait for state to be loaded before proceeding
+async function ensureStateLoaded() {
+  if (stateLoaded) return;
+  await loadState();
+}
 
 // Listen for tab activation events
 chrome.tabs.onActivated.addListener(async (activeInfo) => {
+  // Ensure state is loaded before processing
+  await ensureStateLoaded();
+
   // Skip if we're programmatically navigating
   if (isNavigating) return;
 
   const tab = await chrome.tabs.get(activeInfo.tabId);
 
   // Add the tab to history
-  addTabToHistory(tab);
+  await addTabToHistory(tab);
 });
 
 // Function to add a tab to the history
-function addTabToHistory(tab) {
+async function addTabToHistory(tab) {
   // Skip if the tab is incognito
   if (tab.incognito) return;
 
@@ -36,12 +78,6 @@ function addTabToHistory(tab) {
     currentPosition--;
   }
 
-  // If the new tab is the same as the previous tab, don't add it to history
-  // Avoids having a bunch of A/B/A/B tabs in the history when you're manually switching between them
-  if (tabHistory[currentPosition - 1] && tabHistory[currentPosition - 1].id === tab.id) {
-    return;
-  }
-
   // Add the new tab to history
   tabHistory.push({
     id: tab.id,
@@ -51,14 +87,18 @@ function addTabToHistory(tab) {
 
   // Update current position
   currentPosition = tabHistory.length - 1;
+  console.log('tabHistory', tabHistory);
 
-  // For debugging
-  console.log('Tab history updated:', tabHistory);
-  console.log('Current position:', currentPosition);
+  // Save state to persist across service worker restarts
+  await saveState();
 }
 
 // Jump backward in history
 async function jumpBackward() {
+  // Ensure state is loaded before processing
+  await ensureStateLoaded();
+
+  console.log('tabHistory', tabHistory);
   if (currentPosition <= 0) {
     console.log('Already at the beginning of history');
     return;
@@ -69,10 +109,18 @@ async function jumpBackward() {
 
   // Try to navigate to the tab, passing 'backward' as direction
   await navigateToTab(tabHistory[currentPosition], 'backward');
+
+  // Save state after navigation
+  await saveState();
 }
 
 // Jump forward in history
 async function jumpForward() {
+  // Ensure state is loaded before processing
+  await ensureStateLoaded();
+
+  console.log('tabHistory', tabHistory);
+
   if (currentPosition >= tabHistory.length - 1) {
     console.log('Already at the end of history');
     return;
@@ -83,6 +131,9 @@ async function jumpForward() {
 
   // Try to navigate to the tab, passing 'forward' as direction
   await navigateToTab(tabHistory[currentPosition], 'forward');
+
+  // Save state after navigation
+  await saveState();
 }
 
 // Navigate to a specific tab
@@ -116,6 +167,9 @@ async function navigateToTab(tabInfo, direction) {
           currentPosition = tabHistory.length - 1;
         }
       }
+
+      // Save state after removing deleted tab
+      await saveState();
 
       if (tabHistory.length > 0) {
         await navigateToTab(tabHistory[currentPosition], direction);
@@ -151,9 +205,17 @@ chrome.commands.onCommand.addListener((command) => {
   }
 });
 
-// Initialize by getting the current tab
-chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-  if (tabs.length > 0) {
-    addTabToHistory(tabs[0]);
+// Initialize by loading persisted state, then getting the current tab
+async function initialize() {
+  // Load state first
+  await loadState();
+
+  // Then add current tab if history is empty
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tabs.length > 0 && tabHistory.length === 0) {
+    await addTabToHistory(tabs[0]);
   }
-});
+}
+
+// Run initialization
+initialize();
