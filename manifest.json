@@ -1,6 +1,6 @@
 {
   "name": "Tab Navigator",
-  "version": "1.0",
+  "version": "1.0.0",
   "description": "Navigate through recently viewed tabs with Vim-like shortcuts",
   "manifest_version": 3,
   "background": {
